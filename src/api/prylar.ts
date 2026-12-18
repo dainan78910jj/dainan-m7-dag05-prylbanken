@@ -7,6 +7,10 @@
 import type { Pryl } from "../types.ts";
 
 export async function hamtaPrylar(signal?: AbortSignal): Promise<Pryl[]> {
-  void signal;
-  return [];
+  const svar = await fetch("/prylar.json", { signal });
+  if (!svar.ok) {
+    throw new Error(`Kunde inte hämta prylar (${svar.status})`);
+  } else {
+    return (await svar.json()) as Pryl[];
+  }
 }
