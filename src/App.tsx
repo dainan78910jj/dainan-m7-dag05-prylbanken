@@ -16,15 +16,73 @@ import Layout from "./components/Layout.tsx";
 import Prylar from "./components/Prylar.tsx";
 import Filter from "./components/Filter.tsx";
 import Card from "./components/Card.tsx";
-import { prylar } from "./data/prylar.ts";
+// import { prylar } from "./data/prylar.ts";
 import { toggleFavorit } from "./utils/favoriter.ts";
 import { filtreraPrylar, tomtFilter } from "./utils/filter.ts";
 import type { Filter as FilterTyp } from "./types.ts";
+import { useEffect } from "react";
+import { hamtaPrylar } from "./api/prylar.ts";
+import type { Hamtning } from "./types.ts";
+import Laddar from "./components/Laddar.tsx";
+import Felmeddelande from "./components/Felmeddelande.tsx";
 
 export default function App() {
   const [favoriter, setFavoriter] = useState<number[]>([]);
   const [filter, setFilter] = useState<FilterTyp>(tomtFilter);
-  const synliga = filtreraPrylar(prylar, filter);
+
+  const [hamtning, setHamtning] = useState<Hamtning>({ status: "laddar" });
+  const [forsok, setForsok] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    hamtaPrylar(controller.signal)
+      .then((prylarArray) => {
+        setHamtning({ status: "klar", prylar: prylarArray });
+      })
+      .catch((e: Error) => {
+        if (e instanceof DOMException && e.name === "AbortError") {
+          return;
+        } else {
+          setHamtning({ status: "fel", meddelande: e.message });
+        }
+      });
+    return () => controller.abort();
+  }, [forsok]);
+
+  function forsokIgen() {
+    setHamtning({ status: "laddar" });
+    setForsok(forsok + 1);
+  }
+
+  let element = <p>Page not loaded successfully!</p>;
+
+  if (hamtning.status === "klar") {
+    const synliga = filtreraPrylar(hamtning.prylar, filter);
+    element =
+      synliga.length === 0 ? (
+        <p>Inga prylar matchar dina filter.</p>
+      ) : (
+        <div>
+          <p className="antal" aria-live="polite">
+            Visar {synliga.length} av {hamtning.prylar.length} prylar
+          </p>
+          <Prylar
+            prylar={synliga}
+            favoriter={favoriter}
+            onToggleFavorit={hanteraToggle}
+          />
+        </div>
+      );
+  } else if (hamtning.status === "laddar") {
+    element = <Laddar />;
+  } else {
+    element = (
+      <Felmeddelande
+        meddelande={hamtning.meddelande}
+        onForsokIgen={forsokIgen}
+      />
+    );
+  }
 
   function hanteraToggle(id: number) {
     setFavoriter(toggleFavorit(favoriter, id));
@@ -33,14 +91,8 @@ export default function App() {
   return (
     <Layout antalFavoriter={favoriter.length}>
       <Filter filter={filter} onChange={setFilter} />
-      <p className="antal" aria-live="polite">
-        Visar {synliga.length} av {prylar.length} prylar
-      </p>
-      {synliga.length === 0 ? (
-        <p>Inga prylar matchar dina filter.</p>
-      ) : (
-        <Prylar prylar={synliga} favoriter={favoriter} onToggleFavorit={hanteraToggle} />
-      )}
+
+      {element}
       <Card rubrik="Så funkar det">
         <ol>
           <li>Hitta en pryl hos en granne.</li>
